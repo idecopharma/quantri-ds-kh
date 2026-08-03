@@ -971,6 +971,7 @@
     let db = null;
     let currentConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
     let liveCount = 0;
+    let serverTimeOffset = 0;   // ⭐ FIX v1.1 — độ lệch giờ máy Admin vs server Firebase
 
     // ==================== HELPERS ====================
     const $ = id => document.getElementById(id);
@@ -1139,6 +1140,14 @@
             const app = firebase.initializeApp(FIREBASE_TBKH.config, FIREBASE_TBKH.appName);
             db = firebase.database(app);
             setConnStatus('online', 'Đã kết nối Firebase');
+
+            // ⭐ FIX v1.1 — đồng bộ giờ server + cảnh báo nếu đồng hồ máy lệch nhiều
+            db.ref('.info/serverTimeOffset').on('value', s => {
+                serverTimeOffset = s.val() || 0;
+                if (Math.abs(serverTimeOffset) > 60000) {
+                    toast(`⏰ Đồng hồ máy này lệch server ${Math.round(serverTimeOffset / 1000)}s — hệ thống đã tự bù giờ.`, 'warning', 5000);
+                }
+            });
             return true;
         } catch (e) {
             console.error('Firebase init error:', e);
@@ -1318,7 +1327,10 @@
             `Popup sẽ hiện ngay lập tức trên TẤT CẢ máy đang mở Sheet. Bạn có chắc?${note ? '\n\nGhi chú: ' + note : ''}`,
             () => {
                 const id = 'live_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-                const expiresAt = Date.now() + 5 * 60 * 1000; // 5 phút
+                // ⭐ FIX v1.1 — neo hạn dùng vào GIỜ SERVER, không dùng giờ máy Admin.
+                // Nếu đồng hồ Admin chậm/nhanh so với máy nhân viên, lệnh LIVE sẽ bị
+                // coi là hết hạn ngay và popup không bao giờ hiện.
+                const expiresAt = Date.now() + serverTimeOffset + 10 * 60 * 1000; // 10 phút
                 const payload = {
                     id,
                     triggeredAt: firebase.database.ServerValue.TIMESTAMP,
